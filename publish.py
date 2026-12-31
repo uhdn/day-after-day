@@ -2,19 +2,20 @@ import datetime as dt, json, os, subprocess, sys, time, urllib.parse, urllib.req
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-API = "https://graph.instagram.com"
+API = "https://graph.facebook.com/v21.0"
+IG_USER_ID = "17841441351577620"
 TOKEN = os.environ["IG_TOKEN"].strip()
 date = os.environ.get("DATE") or str(dt.datetime.now(ZoneInfo("America/Toronto")).date())
 PUBLIER = os.environ.get("PUBLIER", "true") == "true"
 
 # --- Diagnostic temporaire IG_TOKEN ---
-print(f"Diag IG_TOKEN : len={len(TOKEN)} prefix={TOKEN[:4]!r}")
-diag_url = f"{API}/me?{urllib.parse.urlencode({'fields': 'user_id,username', 'access_token': TOKEN})}"
+print(f"Diag IG_TOKEN : len={len(TOKEN)} prefix={TOKEN[:5]!r}")
+diag_url = f"{API}/{IG_USER_ID}?{urllib.parse.urlencode({'fields': 'id,username', 'access_token': TOKEN})}"
 try:
     with urllib.request.urlopen(diag_url, timeout=30) as r:
-        print("Diag /me OK :", r.read().decode()[:300])
+        print("Diag IG_USER OK :", r.read().decode()[:300])
 except urllib.error.HTTPError as e:
-    print("Diag /me ERR :", e.code, e.read().decode()[:300])
+    print("Diag IG_USER ERR :", e.code, e.read().decode()[:300])
 # --------------------------------------
 
 def appel(chemin, post=False, **p):
@@ -35,8 +36,8 @@ def sauver(fichiers, message):
         git("commit", "-m", message)
         git("push")
 
-moi = appel("me", fields="user_id,username")
-print("Compte :", moi["username"])
+moi = appel(IG_USER_ID, fields="id,username")
+print("Compte :", moi.get("username", IG_USER_ID))
 subprocess.run([sys.executable, "day_after_day.py", date], check=True)
 if not PUBLIER:
     sys.exit(0)
@@ -52,7 +53,7 @@ for genre, extra in (("post", {"caption": legende}), ("story", {"media_type": "S
     if fait.exists():
         print(genre, "déjà publié")
         continue
-    cid = appel(f"{moi['user_id']}/media", True, image_url=f"{base}/{date}_{genre}.jpg", **extra)["id"]
+    cid = appel(f"{IG_USER_ID}/media", True, image_url=f"{base}/{date}_{genre}.jpg", **extra)["id"]
     for _ in range(30):
         statut = appel(cid, fields="status_code")["status_code"]
         if statut != "IN_PROGRESS":
@@ -60,7 +61,7 @@ for genre, extra in (("post", {"caption": legende}), ("story", {"media_type": "S
         time.sleep(5)
     if statut != "FINISHED":
         sys.exit(f"{genre} : statut {statut}")
-    appel(f"{moi['user_id']}/media_publish", True, creation_id=cid)
+    appel(f"{IG_USER_ID}/media_publish", True, creation_id=cid)
     fait.touch()
     sauver([str(fait)], f"{genre} publié {date}")
     print(genre, "publié")
