@@ -1,56 +1,50 @@
-import datetime as dt, json, os, subprocess, sys, time, urllib.parse, urllib.request
-from pathlib import Path
-from zoneinfo import ZoneInfo
-
-API = "https://graph.instagram.com"
-TOKEN = os.environ["IG_TOKEN"].strip()
-date = os.environ.get("DATE") or str(dt.datetime.now(ZoneInfo("America/Toronto")).date())
-PUBLIER = os.environ.get("PUBLIER", "true") == "true"
-
-def appel(chemin, post=False, **p):
-    q = urllib.parse.urlencode({**p, "access_token": TOKEN})
-    req = urllib.request.Request(f"{API}/{chemin}", data=q.encode()) if post else f"{API}/{chemin}?{q}"
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return json.load(r)
-    except urllib.error.HTTPError as e:
-        sys.exit(f"Erreur Instagram : {e.read().decode()}")
-
-def git(*args):
-    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout.strip()
-
-def sauver(fichiers, message):
-    git("add", *fichiers)
-    if git("status", "--porcelain", "--untracked-files=no"):
-        git("commit", "-m", message)
-        git("push")
-
-moi = appel("me", fields="user_id,username")
-print("Compte :", moi["username"])
-subprocess.run([sys.executable, "day_after_day.py", date], check=True)
-if not PUBLIER:
-    sys.exit(0)
-if date < "2027-01-01":
-    sys.exit("Publication refusée avant le 1er janvier 2027.")
-
-sauver([f"{date}_post.jpg", f"{date}_story.jpg"], f"images {date}")
-base = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{git('rev-parse', 'HEAD')}"
-legende = Path(f"{date}_description.txt").read_text(encoding="utf-8")
-
-for genre, extra in (("post", {"caption": legende}), ("story", {"media_type": "STORIES"})):
-    fait = Path(f"{date}_{genre}.ok")
-    if fait.exists():
-        print(genre, "déjà publié")
-        continue
-    cid = appel(f"{moi['user_id']}/media", True, image_url=f"{base}/{date}_{genre}.jpg", **extra)["id"]
-    for _ in range(30):
-        statut = appel(cid, fields="status_code")["status_code"]
-        if statut != "IN_PROGRESS":
-            break
-        time.sleep(5)
-    if statut != "FINISHED":
-        sys.exit(f"{genre} : statut {statut}")
-    appel(f"{moi['user_id']}/media_publish", True, creation_id=cid)
-    fait.touch()
-    sauver([str(fait)], f"{genre} publié {date}")
-    print(genre, "publié")
+name: Publier
+on:
+  schedule:
+    - cron: "10 0 * * *"
+      timezone: "America/Toronto"
+  workflow_dispatch:
+    inputs:
+      publier:
+        description: "Publier pour vrai"
+        type: boolean
+        default: false
+      date:
+        description: "AAAA-MM-JJ (vide = aujourd'hui)"
+permissions:
+  contents: write
+concurrency: publier
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pillow==11.3.0
+      - name: Diagnostic IG_TOKEN (temporaire)
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+        run: |
+          echo "len=${#IG_TOKEN} prefix=${IG_TOKEN:0:4}"
+          curl -s "https://graph.instagram.com/me?fields=user_id,username&access_token=${IG_TOKEN}" | head -c 300
+          echo ""
+      - run: |
+          git config user.name "robot"
+          git config user.email "robot@users.noreply.github.com"
+          python publish.py
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          PUBLIER: ${{ github.event_name == 'schedule' || inputs.publier }}
+          DATE: ${{ inputs.date }}
+      - name: Renouveler le jeton
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          [ -z "$GH_TOKEN" ] && exit 0
+          NEW=$(curl -s "https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=$IG_TOKEN" | jq -r '.access_token // empty')
+          [ -z "$NEW" ] && exit 0
+          echo "::add-mask::$NEW"
+          gh secret set IG_TOKEN --body "$NEW" --repo "$GITHUB_REPOSITORY"
