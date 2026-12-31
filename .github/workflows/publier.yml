@@ -1,8 +1,7 @@
 name: Publier
 on:
   schedule:
-    - cron: "10 0 * * *"
-      timezone: "America/Toronto"
+    - cron: "0 5 * * *" # 00:00 Montréal (EST, UTC-5) ; passer à "0 4 * * *" en EDT (UTC-4)
   workflow_dispatch:
     inputs:
       publier:
@@ -13,7 +12,9 @@ on:
         description: "AAAA-MM-JJ (vide = aujourd'hui)"
 permissions:
   contents: write
-concurrency: publier
+concurrency:
+  group: publier
+  cancel-in-progress: false
 jobs:
   publier:
     runs-on: ubuntu-latest
@@ -31,13 +32,3 @@ jobs:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           PUBLIER: ${{ github.event_name == 'schedule' || inputs.publier }}
           DATE: ${{ inputs.date }}
-      - name: Renouveler le jeton
-        env:
-          IG_TOKEN: ${{ secrets.IG_TOKEN }}
-          GH_TOKEN: ${{ secrets.GH_PAT }}
-        run: |
-          [ -z "$GH_TOKEN" ] && exit 0
-          NEW=$(curl -s "https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=$IG_TOKEN" | jq -r '.access_token // empty')
-          [ -z "$NEW" ] && exit 0
-          echo "::add-mask::$NEW"
-          gh secret set IG_TOKEN --body "$NEW" --repo "$GITHUB_REPOSITORY"
