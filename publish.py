@@ -8,16 +8,6 @@ TOKEN = os.environ["IG_TOKEN"].strip()
 date = os.environ.get("DATE") or str(dt.datetime.now(ZoneInfo("America/Toronto")).date())
 PUBLIER = os.environ.get("PUBLIER", "true") == "true"
 
-# --- Diagnostic temporaire IG_TOKEN ---
-print(f"Diag IG_TOKEN : len={len(TOKEN)} prefix={TOKEN[:5]!r}")
-diag_url = f"{API}/{IG_USER_ID}?{urllib.parse.urlencode({'fields': 'id,username', 'access_token': TOKEN})}"
-try:
-    with urllib.request.urlopen(diag_url, timeout=30) as r:
-        print("Diag IG_USER OK :", r.read().decode()[:300])
-except urllib.error.HTTPError as e:
-    print("Diag IG_USER ERR :", e.code, e.read().decode()[:300])
-# --------------------------------------
-
 def appel(chemin, post=False, **p):
     q = urllib.parse.urlencode({**p, "access_token": TOKEN})
     req = urllib.request.Request(f"{API}/{chemin}", data=q.encode()) if post else f"{API}/{chemin}?{q}"
