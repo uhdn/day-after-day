@@ -34,7 +34,7 @@ if not PUBLIER:
 if date < "2027-01-01":
     sys.exit("Publication refusée avant le 1er janvier 2027.")
 
-sauver([f"{date}_post.jpg", f"{date}_story.jpg"], f"images {date}")
+sauver([f"{date}_post.jpg", f"{date}_story.jpg", f"{date}_description.txt"], f"images {date}")
 base = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{git('rev-parse', 'HEAD')}"
 legende = Path(f"{date}_description.txt").read_text(encoding="utf-8")
 
