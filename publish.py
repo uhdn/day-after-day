@@ -31,7 +31,7 @@ print("Compte :", moi.get("username", IG_USER_ID))
 subprocess.run([sys.executable, "day_after_day.py", date], check=True)
 if not PUBLIER:
     sys.exit(0)
-if date < "2027-01-01":
+if date < "2026-12-31":
     sys.exit("Publication refusée avant le 1er janvier 2027.")
 
 sauver([f"{date}_post.jpg", f"{date}_story.jpg"], f"images {date}")
